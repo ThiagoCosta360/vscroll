@@ -111,14 +111,14 @@ export class PluginsTreeProvider implements vscode.TreeDataProvider<Node> {
     }
     if (node.kind === 'available') {
       const item = new vscode.TreeItem(
-        node.plugin.id,
+        node.plugin.name,
         vscode.TreeItemCollapsibleState.None,
       );
       item.iconPath = new vscode.ThemeIcon(
         node.alreadyInstalled ? 'check' : 'cloud-download',
       );
-      item.description = node.alreadyInstalled ? 'installed' : node.plugin.filename;
-      item.tooltip = node.plugin.htmlUrl;
+      item.description = node.alreadyInstalled ? 'installed' : node.plugin.version;
+      item.tooltip = node.plugin.site;
       item.contextValue = node.alreadyInstalled ? 'plugin.available.installed' : 'plugin.available';
       if (!node.alreadyInstalled) {
         item.command = {
@@ -159,9 +159,9 @@ export class PluginsTreeProvider implements vscode.TreeDataProvider<Node> {
 
       const byLang = new Map<string, AvailablePlugin[]>();
       for (const a of this.available) {
-        const arr = byLang.get(a.language) ?? [];
+        const arr = byLang.get(a.lang) ?? [];
         arr.push(a);
-        byLang.set(a.language, arr);
+        byLang.set(a.lang, arr);
       }
       return [...byLang.entries()]
         .sort(([a], [b]) => a.localeCompare(b))
@@ -171,8 +171,8 @@ export class PluginsTreeProvider implements vscode.TreeDataProvider<Node> {
     if (node.kind === 'language' && this.available) {
       const installedIds = new Set(plugins.map((p) => p.id));
       return this.available
-        .filter((p) => p.language === node.language)
-        .sort((a, b) => a.id.localeCompare(b.id))
+        .filter((p) => p.lang === node.language)
+        .sort((a, b) => a.name.localeCompare(b.name))
         .map((p) => new AvailableNode(p, installedIds.has(p.id)));
     }
 

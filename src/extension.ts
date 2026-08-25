@@ -1,7 +1,13 @@
 import * as vscode from 'vscode';
 import { LibraryProvider } from './library';
 import { openReader, openUrlReader } from './reader';
-import { setRuntimeContext } from './plugins';
+import {
+  isBuiltin,
+  loadInstalledPlugins,
+  registerPlugin,
+  setRuntimeContext,
+  unregisterPlugin,
+} from './plugins';
 import { PluginsTreeProvider } from './pluginsTree';
 import { installPlugin, uninstallPlugin } from './plugins/installer';
 import { AvailablePlugin } from './plugins/registry';
@@ -10,6 +16,13 @@ export function activate(context: vscode.ExtensionContext) {
   setRuntimeContext(context);
   const library = new LibraryProvider(context);
   const pluginsTree = new PluginsTreeProvider(context);
+
+  void loadInstalledPlugins(context).then(({ failures }) => {
+    pluginsTree.refresh();
+    for (const failure of failures) {
+      vscode.window.showWarningMessage(`Plugin "${failure.id}" failed to load: ${failure.message}`);
+    }
+  });
 
   context.subscriptions.push(
     vscode.window.registerTreeDataProvider('vscroll.library', library),
@@ -44,17 +57,15 @@ export function activate(context: vscode.ExtensionContext) {
       async (arg: { pluginId: string } | string) => {
         const id = typeof arg === 'string' ? arg : arg?.pluginId;
         if (!id) return;
+        if (isBuiltin(id)) {
+          vscode.window.showWarningMessage(`"${id}" is built in and cannot be uninstalled.`);
+          return;
+        }
         try {
-          await uninstallPlugin({ extensionPath: context.extensionPath }, id);
-          vscode.window.showInformationMessage(
-            `Uninstalled "${id}". Reload the extension host to apply.`,
-            'Reload Window',
-          ).then((pick) => {
-            if (pick === 'Reload Window') {
-              vscode.commands.executeCommand('workbench.action.reloadWindow');
-            }
-          });
+          await uninstallPlugin(context, id);
+          unregisterPlugin(id);
           pluginsTree.refresh();
+          vscode.window.showInformationMessage(`Uninstalled "${id}".`);
         } catch (err) {
           vscode.window.showErrorMessage(
             `Uninstall failed: ${err instanceof Error ? err.message : String(err)}`,
@@ -77,17 +88,11 @@ async function runInstall(
         title: `Installing plugin "${available.id}"…`,
       },
       async () => {
-        await installPlugin({ extensionPath: context.extensionPath }, available);
+        registerPlugin(await installPlugin(context, available));
       },
     );
     pluginsTree.refresh();
-    const pick = await vscode.window.showInformationMessage(
-      `Installed "${available.id}". Reload the extension host to activate it.`,
-      'Reload Window',
-    );
-    if (pick === 'Reload Window') {
-      vscode.commands.executeCommand('workbench.action.reloadWindow');
-    }
+    vscode.window.showInformationMessage(`Installed "${available.name}". Ready to use.`);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     vscode.window.showErrorMessage(`Install failed: ${msg}`);

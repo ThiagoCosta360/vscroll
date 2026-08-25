@@ -2,6 +2,31 @@
 
 All notable changes to VScroll will be documented in this file.
 
+## [0.1.0] - 2026-08-25
+
+### Changed
+- **Plugin install now works in a packaged extension.** Installing no longer
+  writes TypeScript into the source tree and no longer needs the vscroll
+  workspace open, a recompile, or a window reload — it downloads the compiled
+  bundle lnreader already publishes, runs it in a sandboxed `require`, and
+  stores it under the extension's global storage. Installed plugins survive
+  extension updates and become usable the moment they install.
+- The available-plugin list comes from lnreader's published
+  `.dist/plugins.json` manifest (one request, 275 plugins) instead of walking
+  the GitHub Contents API per language, which was slow and rate-limited.
+
+### Added
+- `vscroll.pluginsBranch` setting to pick which `lnreader/lnreader-plugins`
+  publish branch to install from.
+- Plugin runtime surface widened to what real plugins actually import:
+  `fetchText`, `fetchFile`, `NovelStatus`, `FilterTypes`, `defaultCover`,
+  `isUrlAbsolute`, `localStorage`/`sessionStorage`, and `storage` with
+  lnreader's `set(key, value, expires)` / `get(key, raw)` semantics.
+
+### Removed
+- Dev-mode-only installer: `src/plugins/installed/` and `lnreader-shims.ts`.
+  Plugins that were installed that way need reinstalling from the Plugins view.
+
 ## [0.0.1] - 2026-04-30
 
 ### Added

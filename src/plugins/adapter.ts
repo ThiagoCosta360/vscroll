@@ -1,9 +1,10 @@
 import { NovelItem, SourceNovel, VScrollPlugin } from './types';
 
-interface LnreaderLikePlugin {
+export interface LnreaderLikePlugin {
   id: string;
   name: string;
   site: string;
+  version?: string;
   searchNovels?: (term: string, page: number) => Promise<NovelItem[]>;
   popularNovels?: (
     page: number,
