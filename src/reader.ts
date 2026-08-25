@@ -144,9 +144,6 @@ function renderShell(title: string, body: string, withControls: boolean): string
 <meta charset="UTF-8" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline';" />
 <style>
-  :root {
-    --vscroll-minimap-w: 120px;
-  }
   html, body {
     margin: 0;
     padding: 0;
@@ -154,9 +151,6 @@ function renderShell(title: string, body: string, withControls: boolean): string
     color: var(--vscode-editor-foreground);
     font-family: ${fontFamilyCss};
     font-size: ${fontSizeCss};
-  }
-  body {
-    padding-right: var(--vscroll-minimap-w);
   }
   /* Force the editor font on all rendered text — chapter HTML often
      contains inline font-family rules from the source site. */
@@ -197,43 +191,6 @@ function renderShell(title: string, body: string, withControls: boolean): string
   }
   .vscroll-nav button:hover { background: var(--vscode-button-secondaryHoverBackground); }
 
-  /* Minimap */
-  .vscroll-minimap {
-    position: fixed;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    width: var(--vscroll-minimap-w);
-    background: var(--vscode-editor-background);
-    border-left: 1px solid var(--vscode-editorWidget-border);
-    overflow: hidden;
-    cursor: pointer;
-    z-index: 5;
-    user-select: none;
-  }
-  .vscroll-minimap-content {
-    position: absolute;
-    top: 0;
-    left: 0;
-    transform-origin: top left;
-    pointer-events: none;
-    color: var(--vscode-editor-foreground);
-    opacity: 0.55;
-    font-family: ${fontFamilyCss};
-    line-height: 1.6;
-  }
-  .vscroll-minimap-content * { color: inherit !important; background: transparent !important; }
-  .vscroll-minimap-content img { display: none; }
-  .vscroll-minimap-viewport {
-    position: absolute;
-    left: 0;
-    right: 0;
-    background: var(--vscode-scrollbarSlider-background);
-    opacity: 0.4;
-    pointer-events: none;
-    transition: opacity .1s;
-  }
-  .vscroll-minimap:hover .vscroll-minimap-viewport { opacity: 0.6; }
 </style>
 </head>
 <body>
@@ -241,10 +198,6 @@ function renderShell(title: string, body: string, withControls: boolean): string
     ${controls}
     <h1>${escapeHtml(title)}</h1>
     <article>${body}</article>
-  </div>
-  <div class="vscroll-minimap" id="vscrollMinimap">
-    <div class="vscroll-minimap-content" id="vscrollMinimapContent"></div>
-    <div class="vscroll-minimap-viewport" id="vscrollMinimapViewport"></div>
   </div>
   <script>
     const vscode = acquireVsCodeApi();
@@ -265,69 +218,6 @@ function renderShell(title: string, body: string, withControls: boolean): string
       if (e.key === 'j' || e.key === 'ArrowRight') vscode.postMessage({ type: 'navigate', direction: 'next' });
       else if (e.key === 'k' || e.key === 'ArrowLeft') vscode.postMessage({ type: 'navigate', direction: 'prev' });
     });
-
-    // Minimap
-    const page = document.querySelector('.vscroll-page');
-    const minimap = document.getElementById('vscrollMinimap');
-    const mmContent = document.getElementById('vscrollMinimapContent');
-    const mmViewport = document.getElementById('vscrollMinimapViewport');
-
-    let scale = 0.15;
-
-    function buildMinimap() {
-      mmContent.innerHTML = page.innerHTML;
-      // strip the sticky nav from minimap clone
-      const navClone = mmContent.querySelector('.vscroll-nav');
-      if (navClone) navClone.remove();
-      fitMinimap();
-    }
-
-    function fitMinimap() {
-      const docHeight = page.scrollHeight;
-      const pageWidth = page.clientWidth;
-      const mmWidth = minimap.clientWidth;
-      const mmHeight = minimap.clientHeight;
-      if (!docHeight || !pageWidth) return;
-      const scaleX = mmWidth / pageWidth;
-      const scaleY = mmHeight / docHeight;
-      scale = Math.min(scaleX, scaleY, 0.25);
-      mmContent.style.width = pageWidth + 'px';
-      mmContent.style.transform = 'scale(' + scale + ')';
-      updateViewport();
-    }
-
-    function updateViewport() {
-      const docHeight = document.documentElement.scrollHeight;
-      const winHeight = window.innerHeight;
-      const scrollTop = window.scrollY;
-      const mmHeight = minimap.clientHeight;
-      const ratio = mmHeight / docHeight;
-      mmViewport.style.top = (scrollTop * ratio) + 'px';
-      mmViewport.style.height = Math.max(20, winHeight * ratio) + 'px';
-    }
-
-    minimap.addEventListener('mousedown', startDrag);
-    function startDrag(e) {
-      jumpTo(e.clientY);
-      const move = (ev) => jumpTo(ev.clientY);
-      const up = () => {
-        document.removeEventListener('mousemove', move);
-        document.removeEventListener('mouseup', up);
-      };
-      document.addEventListener('mousemove', move);
-      document.addEventListener('mouseup', up);
-    }
-    function jumpTo(clientY) {
-      const rect = minimap.getBoundingClientRect();
-      const ratio = (clientY - rect.top) / rect.height;
-      const docHeight = document.documentElement.scrollHeight;
-      window.scrollTo({ top: ratio * docHeight - window.innerHeight / 2 });
-    }
-
-    window.addEventListener('scroll', updateViewport, { passive: true });
-    window.addEventListener('resize', fitMinimap);
-    if (document.readyState === 'complete') buildMinimap();
-    else window.addEventListener('load', buildMinimap);
   </script>
 </body>
 </html>`;

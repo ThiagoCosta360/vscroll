@@ -2,6 +2,12 @@
 
 All notable changes to VScroll will be documented in this file.
 
+## [0.1.1] - 2026-08-25
+
+### Removed
+- Right-side minimap in the reader. The chapter now uses the full editor
+  width, with the editor's own scrollbar for position.
+
 ## [0.1.0] - 2026-08-25
 
 ### Changed

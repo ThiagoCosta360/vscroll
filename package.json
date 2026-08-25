@@ -2,7 +2,7 @@
   "name": "vscroll",
   "displayName": "VScroll",
   "description": "Read light novels and web articles inside VS Code.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "ThiagoCosta360",
   "repository": {
     "type": "git",
