@@ -2,7 +2,7 @@
 
 All notable changes to VScroll will be documented in this file.
 
-## [Unreleased]
+## [0.1.3] - 2026-12-02
 
 ### Added
 - **Mark read from the Library.** Chapters get an inline check button (and a
