@@ -2,7 +2,7 @@
   "name": "vscroll",
   "displayName": "VScroll",
   "description": "Read light novels and web articles inside VS Code.",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "publisher": "ThiagoCosta360",
   "repository": {
     "type": "git",
@@ -15,7 +15,9 @@
     "Other"
   ],
   "main": "./out/extension.js",
-  "activationEvents": [],
+  "activationEvents": [
+    "onFileSystem:vscroll"
+  ],
   "contributes": {
     "viewsContainers": {
       "activitybar": [
@@ -85,6 +87,34 @@
         "command": "vscroll.browsePlugin",
         "title": "VScroll: Browse Plugin",
         "icon": "$(search)"
+      },
+      {
+        "command": "vscroll.showRead",
+        "title": "VScroll: Show Read Chapters",
+        "icon": "$(eye)"
+      },
+      {
+        "command": "vscroll.hideRead",
+        "title": "VScroll: Hide Read Chapters",
+        "icon": "$(eye-closed)"
+      },
+      {
+        "command": "vscroll.markRead",
+        "title": "Mark as Read",
+        "category": "VScroll",
+        "icon": "$(check)"
+      },
+      {
+        "command": "vscroll.markUnread",
+        "title": "Mark as Unread",
+        "category": "VScroll",
+        "icon": "$(circle-outline)"
+      },
+      {
+        "command": "vscroll.markPreviousRead",
+        "title": "Mark Previous as Read",
+        "category": "VScroll",
+        "icon": "$(check-all)"
       }
     ],
     "menus": {
@@ -95,9 +125,19 @@
           "group": "navigation@1"
         },
         {
+          "command": "vscroll.showRead",
+          "when": "view == vscroll.library && !vscroll.showRead",
+          "group": "navigation@2"
+        },
+        {
+          "command": "vscroll.hideRead",
+          "when": "view == vscroll.library && vscroll.showRead",
+          "group": "navigation@2"
+        },
+        {
           "command": "vscroll.refresh",
           "when": "view == vscroll.library",
-          "group": "navigation@2"
+          "group": "navigation@3"
         },
         {
           "command": "vscroll.refreshPlugins",
@@ -129,6 +169,45 @@
           "command": "vscroll.installPlugin",
           "when": "view == vscroll.plugins && viewItem == plugin.available",
           "group": "inline"
+        },
+        {
+          "command": "vscroll.markRead",
+          "when": "view == vscroll.library && viewItem == chapter.unread",
+          "group": "inline@1"
+        },
+        {
+          "command": "vscroll.markUnread",
+          "when": "view == vscroll.library && viewItem == chapter.read",
+          "group": "inline@1"
+        },
+        {
+          "command": "vscroll.markRead",
+          "when": "view == vscroll.library && viewItem =~ /^(novel|chapter\\.unread)$/",
+          "group": "1_read@1"
+        },
+        {
+          "command": "vscroll.markUnread",
+          "when": "view == vscroll.library && viewItem =~ /^(novel|chapter\\.read)$/",
+          "group": "1_read@2"
+        },
+        {
+          "command": "vscroll.markPreviousRead",
+          "when": "view == vscroll.library && viewItem =~ /^chapter\\./",
+          "group": "1_read@3"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "vscroll.markRead",
+          "when": "false"
+        },
+        {
+          "command": "vscroll.markUnread",
+          "when": "false"
+        },
+        {
+          "command": "vscroll.markPreviousRead",
+          "when": "false"
         }
       ]
     },
@@ -143,17 +222,23 @@
         "vscroll.fontSize": {
           "type": "number",
           "default": 0,
-          "description": "Reader font size in pixels. 0 = use the editor font size."
+          "description": "Reader font size in pixels. 0 = match the Claude Code chat font size."
         },
         "vscroll.fontFamily": {
           "type": "string",
           "default": "",
-          "description": "Reader font family. Leave empty to use the editor font."
+          "description": "Reader font family. Leave empty to match the Claude Code chat font."
         },
         "vscroll.maxWidth": {
           "type": "number",
           "default": 800,
           "description": "Reader max content width in pixels."
+        },
+        "vscroll.scrollSpeed": {
+          "type": "number",
+          "default": 0.4,
+          "minimum": 0.05,
+          "description": "Mouse-wheel scroll speed in the reader, as a fraction of the normal scroll distance (1 = VS Code default, 0.4 = 40%)."
         },
         "vscroll.pluginsBranch": {
           "type": "string",
@@ -161,7 +246,19 @@
           "description": "Branch of lnreader/lnreader-plugins to install plugins from."
         }
       }
-    }
+    },
+    "customEditors": [
+      {
+        "viewType": "vscroll.reader",
+        "displayName": "VScroll Reader",
+        "selector": [
+          {
+            "filenamePattern": "*.vscroll"
+          }
+        ],
+        "priority": "default"
+      }
+    ]
   },
   "scripts": {
     "compile": "tsc -p .",

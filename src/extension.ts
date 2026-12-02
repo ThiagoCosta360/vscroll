@@ -1,6 +1,12 @@
 import * as vscode from 'vscode';
-import { LibraryProvider } from './library';
-import { openReader, openUrlReader } from './reader';
+import { CHAPTER_SCHEME, LibraryProvider } from './library';
+import {
+  ChapterFileSystem,
+  READER_VIEW_TYPE,
+  ReaderEditorProvider,
+  openChapter,
+  openUrlReader,
+} from './reader';
 import {
   isBuiltin,
   loadInstalledPlugins,
@@ -17,7 +23,7 @@ export function activate(context: vscode.ExtensionContext) {
   const library = new LibraryProvider(context);
   const pluginsTree = new PluginsTreeProvider(context);
 
-  void loadInstalledPlugins(context).then(({ failures }) => {
+  const pluginsReady = loadInstalledPlugins(context).then(({ failures }) => {
     pluginsTree.refresh();
     for (const failure of failures) {
       vscode.window.showWarningMessage(`Plugin "${failure.id}" failed to load: ${failure.message}`);
@@ -25,16 +31,40 @@ export function activate(context: vscode.ExtensionContext) {
   });
 
   context.subscriptions.push(
-    vscode.window.registerTreeDataProvider('vscroll.library', library),
+    vscode.window.createTreeView('vscroll.library', {
+      treeDataProvider: library,
+      dragAndDropController: library,
+      canSelectMany: true,
+    }),
+    vscode.workspace.registerFileSystemProvider(CHAPTER_SCHEME, new ChapterFileSystem(), {
+      isReadonly: true,
+    }),
+    vscode.window.registerCustomEditorProvider(
+      READER_VIEW_TYPE,
+      new ReaderEditorProvider(library, pluginsReady),
+      {
+        webviewOptions: { retainContextWhenHidden: true, enableFindWidget: true },
+        supportsMultipleEditorsPerDocument: true,
+      },
+    ),
     vscode.window.registerTreeDataProvider('vscroll.plugins', pluginsTree),
 
     vscode.commands.registerCommand('vscroll.addNovel', () => library.addNovel()),
     vscode.commands.registerCommand('vscroll.addChapter', (item) => library.addChapter(item)),
     vscode.commands.registerCommand('vscroll.removeNovel', (item) => library.removeNovel(item)),
     vscode.commands.registerCommand('vscroll.refresh', () => library.refresh()),
-    vscode.commands.registerCommand('vscroll.openChapter', (chapter) =>
-      openReader(context, library, chapter),
+    vscode.commands.registerCommand('vscroll.showRead', () => library.setShowRead(true)),
+    vscode.commands.registerCommand('vscroll.hideRead', () => library.setShowRead(false)),
+    vscode.commands.registerCommand('vscroll.markRead', (item, selected) =>
+      library.setRead(item, selected, true),
     ),
+    vscode.commands.registerCommand('vscroll.markUnread', (item, selected) =>
+      library.setRead(item, selected, false),
+    ),
+    vscode.commands.registerCommand('vscroll.markPreviousRead', (item, selected) =>
+      library.markPreviousRead(item, selected),
+    ),
+    vscode.commands.registerCommand('vscroll.openChapter', (uri: vscode.Uri) => openChapter(uri)),
     vscode.commands.registerCommand('vscroll.openUrl', () => openUrlReader(context)),
 
     vscode.commands.registerCommand('vscroll.refreshPlugins', () =>

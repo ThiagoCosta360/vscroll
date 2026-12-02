@@ -12,11 +12,11 @@ installed into the extension's global storage — no source checkout, no recompi
 
 ## Features
 
-- Reader webview rendered in the editor area, themed to your VS Code colors. Keyboard shortcuts: `J` / `→` next, `K` / `←` prev.
+- Reader webview rendered in the editor area, themed to your VS Code colors. Keyboard shortcuts: `J` / `→` next, `K` / `←` prev, `Ctrl+F` find in chapter.
 - Per-source chapter extraction via plugins (clean HTML, no ads).
 - Fallback to Mozilla Readability for arbitrary URLs (`VScroll: Read URL`).
 - Persistent library across sessions (stored in `globalState`).
-- Mark-read tracking per chapter.
+- Mark-read tracking per chapter: mark read/unread from the Library (one, a multi-selection, or a whole novel), or mark every chapter before one as read.
 - Configurable reader font, size, and max width.
 - One-click install of any of the 275 plugins published by `lnreader/lnreader-plugins`
   (English and 14 other languages), in a packaged install as well as from source.
@@ -56,9 +56,9 @@ To use it as a normal extension instead: `npx @vscode/vsce package` then
 | Key | Default | Notes |
 |---|---|---|
 | `vscroll.userAgent` | `Mozilla/5.0 (compatible; VScroll/0.1)` | Used for all outbound fetches |
-| `vscroll.fontSize` | `16` | Reader font size (px) |
-| `vscroll.fontFamily` | `Georgia, 'Times New Roman', serif` | Reader font |
-| `vscroll.maxWidth` | `720` | Reader max content width (px) |
+| `vscroll.fontSize` | `0` | Reader font size (px). `0` matches the Claude Code chat font size |
+| `vscroll.fontFamily` | `""` | Reader font. Empty matches the Claude Code chat font |
+| `vscroll.maxWidth` | `800` | Reader max content width (px) |
 | `vscroll.pluginsBranch` | `plugins/v3.0.0` | Branch of `lnreader/lnreader-plugins` to install from |
 
 ## How plugin install works

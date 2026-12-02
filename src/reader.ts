@@ -1,64 +1,111 @@
 import * as vscode from 'vscode';
 import { Readability } from '@mozilla/readability';
 import { JSDOM } from 'jsdom';
-import { Chapter, LibraryProvider } from './library';
+import { Chapter, LibraryProvider, parseChapterUri } from './library';
 import { getPlugin } from './plugins';
 
-interface ReaderState {
-  panel: vscode.WebviewPanel;
-  chapter: Chapter;
+export const READER_VIEW_TYPE = 'vscroll.reader';
+
+/** Opens a chapter uri in the reader, in the active group (a preview tab, like a file click). */
+export function openChapter(uri: vscode.Uri, viewColumn?: vscode.ViewColumn) {
+  return vscode.commands.executeCommand('vscode.openWith', uri, READER_VIEW_TYPE, {
+    viewColumn: viewColumn ?? vscode.ViewColumn.Active,
+    preview: true,
+  });
 }
 
-let activeReader: ReaderState | undefined;
+/**
+ * The reader is a custom editor on chapter uris (`vscroll:/<novel>/<n>/<title>.vscroll`), so a
+ * chapter opens wherever the workbench opens a file: drag from the library into a group or a
+ * split, Move into New Window, and tabs that come back after a reload.
+ */
+export class ReaderEditorProvider implements vscode.CustomReadonlyEditorProvider {
+  /** `ready` settles once installed plugins are registered; a restored tab waits for it. */
+  constructor(
+    private library: LibraryProvider,
+    private ready: Promise<unknown>,
+  ) {}
 
-export async function openReader(
-  _context: vscode.ExtensionContext,
-  library: LibraryProvider,
-  chapter: Chapter,
-) {
-  if (activeReader) {
-    activeReader.chapter = chapter;
-    activeReader.panel.title = chapter.title;
-    activeReader.panel.reveal(activeReader.panel.viewColumn ?? vscode.ViewColumn.Active, false);
-    await loadChapter(activeReader.panel, chapter);
-    return;
+  openCustomDocument(uri: vscode.Uri): vscode.CustomDocument {
+    return { uri, dispose: () => {} };
   }
 
-  const panel = vscode.window.createWebviewPanel(
-    'vscroll.reader',
-    chapter.title,
-    vscode.ViewColumn.Active,
-    { enableScripts: true, retainContextWhenHidden: true },
-  );
-  const state: ReaderState = { panel, chapter };
-  activeReader = state;
-
-  panel.onDidDispose(() => {
-    if (activeReader === state) activeReader = undefined;
-  });
-
-  await loadChapter(panel, chapter);
-
-  panel.webview.onDidReceiveMessage(async (msg) => {
-    const current = state.chapter;
-    if (msg?.type === 'navigate') {
-      const { prev, next } = library.neighbors(current);
-      const target = msg.direction === 'prev' ? prev : next;
-      if (!target) {
-        vscode.window.showInformationMessage(
-          `No ${msg.direction === 'prev' ? 'previous' : 'next'} chapter.`,
-        );
-        return;
-      }
-      state.chapter = target;
-      panel.title = target.title;
-      await loadChapter(panel, target);
-    } else if (msg?.type === 'markRead') {
-      await library.markRead(current);
-    } else if (msg?.type === 'openExternal') {
-      vscode.env.openExternal(vscode.Uri.parse(current.url));
+  async resolveCustomEditor(doc: vscode.CustomDocument, panel: vscode.WebviewPanel) {
+    panel.webview.options = { enableScripts: true };
+    const ref = parseChapterUri(doc.uri);
+    const found = ref && this.library.chapterAt(ref.novelId, ref.position);
+    if (!ref || !found) {
+      panel.webview.html = renderShell(
+        'VScroll',
+        renderError(new Error('This chapter is no longer in your library.'), ''),
+        false,
+      );
+      return;
     }
-  });
+    const { chapter } = found;
+    panel.title = chapter.title;
+
+    panel.webview.onDidReceiveMessage(async (msg) => {
+      if (msg?.type === 'navigate') {
+        const step = msg.direction === 'prev' ? -1 : 1;
+        // Moving on to the next chapter means this one is done.
+        if (step > 0 && !chapter.read) await this.library.markRead(chapter);
+        const target = this.library.chapterAt(ref.novelId, ref.position + step);
+        if (!target) {
+          vscode.window.showInformationMessage(
+            `No ${step < 0 ? 'previous' : 'next'} chapter.`,
+          );
+          return;
+        }
+        // Open the neighbour in this tab's group, then close this tab, so the reader
+        // stays where the user placed it.
+        await openChapter(target.uri, panel.viewColumn);
+        panel.dispose();
+      } else if (msg?.type === 'markRead') {
+        await this.library.markRead(chapter);
+      } else if (msg?.type === 'openExternal') {
+        vscode.env.openExternal(vscode.Uri.parse(chapter.url));
+      }
+    });
+
+    await this.ready;
+    await loadChapter(panel, chapter);
+  }
+}
+
+/**
+ * Chapter uris need a file system behind them for the workbench to accept them on a drop or
+ * restore. Nothing reads the bytes: the custom editor fetches the chapter itself.
+ */
+export class ChapterFileSystem implements vscode.FileSystemProvider {
+  private emitter = new vscode.EventEmitter<vscode.FileChangeEvent[]>();
+  readonly onDidChangeFile = this.emitter.event;
+
+  watch(): vscode.Disposable {
+    return new vscode.Disposable(() => {});
+  }
+  stat(uri: vscode.Uri): vscode.FileStat {
+    if (!parseChapterUri(uri)) throw vscode.FileSystemError.FileNotFound(uri);
+    return { type: vscode.FileType.File, ctime: 0, mtime: 0, size: 0, permissions: vscode.FilePermission.Readonly };
+  }
+  readFile(): Uint8Array {
+    return new Uint8Array();
+  }
+  readDirectory(): [string, vscode.FileType][] {
+    return [];
+  }
+  createDirectory(uri: vscode.Uri): void {
+    throw vscode.FileSystemError.NoPermissions(uri);
+  }
+  writeFile(uri: vscode.Uri): void {
+    throw vscode.FileSystemError.NoPermissions(uri);
+  }
+  delete(uri: vscode.Uri): void {
+    throw vscode.FileSystemError.NoPermissions(uri);
+  }
+  rename(uri: vscode.Uri): void {
+    throw vscode.FileSystemError.NoPermissions(uri);
+  }
 }
 
 export async function openUrlReader(_context: vscode.ExtensionContext) {
@@ -69,10 +116,10 @@ export async function openUrlReader(_context: vscode.ExtensionContext) {
   });
   if (!url) return;
   const panel = vscode.window.createWebviewPanel(
-    'vscroll.reader',
+    'vscroll.urlReader',
     'VScroll',
     vscode.ViewColumn.Active,
-    { enableScripts: true, retainContextWhenHidden: true },
+    { enableScripts: true, retainContextWhenHidden: true, enableFindWidget: true },
   );
   await loadFromUrl(panel, 'Loading…', url);
 }
@@ -121,13 +168,22 @@ async function fetchAndExtract(url: string): Promise<{ content: string; articleT
 
 function renderShell(title: string, body: string, withControls: boolean): string {
   const cfg = vscode.workspace.getConfiguration('vscroll');
+  // Unset font settings fall back to what the Claude Code chat renders with:
+  // its webview sets `font-family: var(--vscode-chat-font-family)` and
+  // `font-size: var(--vscode-chat-font-size, 13px)` on <body>. Those two
+  // variables only exist inside a chat webview, so outside one we land on the
+  // VS Code UI font — which is what the chat resolves to anyway.
   const fontSizeNum = cfg.get<number>('fontSize') ?? 0;
-  const fontSizeCss = fontSizeNum > 0 ? `${fontSizeNum}px` : 'var(--vscode-editor-font-size)';
+  const fontSizeCss =
+    fontSizeNum > 0
+      ? `${fontSizeNum}px`
+      : 'var(--vscode-chat-font-size, var(--vscode-font-size, 13px))';
   const fontFamilyCfg = cfg.get<string>('fontFamily') ?? '';
   const fontFamilyCss =
     fontFamilyCfg ||
-    "var(--vscode-editor-font-family), 'Cascadia Code', 'Fira Code', 'JetBrains Mono', 'Source Code Pro', Menlo, Monaco, Consolas, 'Courier New', monospace";
+    'var(--vscode-chat-font-family, var(--vscode-font-family, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", Ubuntu, Cantarell, "Helvetica Neue", sans-serif))';
   const maxWidth = cfg.get<number>('maxWidth') ?? 800;
+  const scrollSpeed = Math.max(0.05, cfg.get<number>('scrollSpeed') ?? 0.4);
 
   const controls = withControls
     ? `<nav class="vscroll-nav">
@@ -148,7 +204,7 @@ function renderShell(title: string, body: string, withControls: boolean): string
     margin: 0;
     padding: 0;
     background: var(--vscode-editor-background);
-    color: var(--vscode-editor-foreground);
+    color: var(--vscode-foreground);
     font-family: ${fontFamilyCss};
     font-size: ${fontSizeCss};
   }
@@ -214,6 +270,27 @@ function renderShell(title: string, body: string, withControls: boolean): string
         }
       });
     });
+    // Wheel speed is ours, not the OS's: scale each notch by vscroll.scrollSpeed and glide to it.
+    const SCROLL_SPEED = ${scrollSpeed};
+    let scrollTarget = null;
+    let scrollFrame = 0;
+    const glide = () => {
+      const diff = scrollTarget - window.scrollY;
+      if (Math.abs(diff) < 0.5) { window.scrollTo(0, scrollTarget); scrollTarget = null; scrollFrame = 0; return; }
+      const before = window.scrollY;
+      window.scrollTo(0, before + diff * 0.25);
+      if (window.scrollY === before) { scrollTarget = null; scrollFrame = 0; return; } // hit an edge
+      scrollFrame = requestAnimationFrame(glide);
+    };
+    window.addEventListener('wheel', (e) => {
+      if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1;
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      const from = scrollTarget ?? window.scrollY;
+      scrollTarget = Math.min(max, Math.max(0, from + e.deltaY * unit * SCROLL_SPEED));
+      if (!scrollFrame) scrollFrame = requestAnimationFrame(glide);
+    }, { passive: false });
     document.addEventListener('keydown', (e) => {
       if (e.key === 'j' || e.key === 'ArrowRight') vscode.postMessage({ type: 'navigate', direction: 'next' });
       else if (e.key === 'k' || e.key === 'ArrowLeft') vscode.postMessage({ type: 'navigate', direction: 'prev' });

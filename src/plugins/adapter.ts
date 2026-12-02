@@ -22,10 +22,18 @@ export function adaptLnreaderPlugin(p: LnreaderLikePlugin): VScrollPlugin {
     site: p.site,
     async searchNovels(term: string, page = 1) {
       if (typeof p.searchNovels === 'function') {
-        return p.searchNovels(term, page);
+        const hits = await p.searchNovels(term, page);
+        if (hits.length > 0) return hits;
+        // Some sites keep a working catalogue endpoint long after their search
+        // endpoint has gone quietly dead (WuxiaWorld returns an empty result set
+        // for every term). Browsing and filtering locally still finds the novel.
+        if (typeof p.popularNovels === 'function') {
+          return filterByTerm(await runPopular(p, page), term);
+        }
+        return hits;
       }
       if (typeof p.popularNovels === 'function') {
-        return runPopular(p, page);
+        return filterByTerm(await runPopular(p, page), term);
       }
       throw new Error(`${p.name} does not support browse/search.`);
     },
@@ -47,4 +55,17 @@ function synthesizeDefaultFilters(
     out[key] = { value: def.value };
   }
   return out;
+}
+
+function filterByTerm(novels: NovelItem[], term: string): NovelItem[] {
+  const needle = normalize(term);
+  if (!needle) return novels;
+  return novels.filter((n) => normalize(n.name).includes(needle));
+}
+
+// Titles differ from what people type by apostrophe style and punctuation
+// ("A Record of a Mortal’s Journey" vs "mortal's journey"), so compare on
+// letters and digits only.
+function normalize(s: string): string {
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 }

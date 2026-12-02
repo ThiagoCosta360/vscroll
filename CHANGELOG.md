@@ -2,6 +2,32 @@
 
 All notable changes to VScroll will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- **Mark read from the Library.** Chapters get an inline check button (and a
+  right-click entry) to mark them read, or unread when read chapters are shown.
+- **Bulk marking.** Select several chapters (Ctrl/Shift+click) and mark them all
+  read or unread at once; on a novel, the same entries mark all its chapters.
+- **Mark Previous as Read** on a chapter's right-click menu marks every chapter
+  before it as read.
+
+## [0.1.2] - 2026-11-30
+
+### Added
+- **Next marks the chapter read.** Moving on with Next (button, `j` or `→`)
+  marks the current chapter as read before opening the next one.
+- **Read chapters are hidden in the library by default.** An eye button in the
+  Library title bar toggles them back on (and off); the choice is remembered.
+  Chapters keep their list numbers when others are hidden, and each novel shows
+  `unread/total`.
+- `vscroll.scrollSpeed` setting for the reader's mouse-wheel speed.
+
+### Changed
+- Chapters open as editor tabs (custom editor on `*.vscroll`), so they can be
+  dragged into any group or split and come back after a reload.
+- Reader font defaults follow the Claude Code chat font.
+
 ## [0.1.1] - 2026-08-25
 
 ### Removed
