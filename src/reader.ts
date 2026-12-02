@@ -6,6 +6,21 @@ import { getPlugin } from './plugins';
 
 export const READER_VIEW_TYPE = 'vscroll.reader';
 
+export type ReaderAction = 'prev' | 'next' | 'markRead' | 'openExternal';
+
+/**
+ * Handlers of each open chapter tab. The reader's right-click menu runs a command, and
+ * a right-click focuses the webview first, so the command acts on the active tab.
+ */
+const readers = new Map<vscode.WebviewPanel, (action: ReaderAction) => Promise<void>>();
+let activeReader: vscode.WebviewPanel | undefined;
+
+export function runReaderAction(action: ReaderAction) {
+  const panel =
+    activeReader?.active ? activeReader : [...readers.keys()].find((p) => p.active);
+  return panel && readers.get(panel)?.(action);
+}
+
 /** Opens a chapter uri in the reader, in the active group (a preview tab, like a file click). */
 export function openChapter(uri: vscode.Uri, viewColumn?: vscode.ViewColumn) {
   return vscode.commands.executeCommand('vscode.openWith', uri, READER_VIEW_TYPE, {
@@ -38,16 +53,15 @@ export class ReaderEditorProvider implements vscode.CustomReadonlyEditorProvider
       panel.webview.html = renderShell(
         'VScroll',
         renderError(new Error('This chapter is no longer in your library.'), ''),
-        false,
       );
       return;
     }
     const { chapter } = found;
     panel.title = chapter.title;
 
-    panel.webview.onDidReceiveMessage(async (msg) => {
-      if (msg?.type === 'navigate') {
-        const step = msg.direction === 'prev' ? -1 : 1;
+    const run = async (action: ReaderAction) => {
+      if (action === 'prev' || action === 'next') {
+        const step = action === 'prev' ? -1 : 1;
         // Moving on to the next chapter means this one is done.
         if (step > 0 && !chapter.read) await this.library.markRead(chapter);
         const target = this.library.chapterAt(ref.novelId, ref.position + step);
@@ -61,11 +75,25 @@ export class ReaderEditorProvider implements vscode.CustomReadonlyEditorProvider
         // stays where the user placed it.
         await openChapter(target.uri, panel.viewColumn);
         panel.dispose();
-      } else if (msg?.type === 'markRead') {
+      } else if (action === 'markRead') {
         await this.library.markRead(chapter);
-      } else if (msg?.type === 'openExternal') {
+        vscode.window.setStatusBarMessage(`$(check) Marked "${chapter.title}" read`, 2500);
+      } else if (action === 'openExternal') {
         vscode.env.openExternal(vscode.Uri.parse(chapter.url));
       }
+    };
+
+    readers.set(panel, run);
+    if (panel.active) activeReader = panel;
+    panel.onDidChangeViewState(() => {
+      if (panel.active) activeReader = panel;
+    });
+    panel.onDidDispose(() => {
+      readers.delete(panel);
+      if (activeReader === panel) activeReader = undefined;
+    });
+    panel.webview.onDidReceiveMessage((msg) => {
+      if (msg?.type === 'navigate') return run(msg.direction === 'prev' ? 'prev' : 'next');
     });
 
     await this.ready;
@@ -125,26 +153,26 @@ export async function openUrlReader(_context: vscode.ExtensionContext) {
 }
 
 async function loadChapter(panel: vscode.WebviewPanel, chapter: Chapter) {
-  panel.webview.html = renderShell(chapter.title, '<p style="opacity:.6">Loading…</p>', false);
+  panel.webview.html = renderShell(chapter.title, '<p style="opacity:.6">Loading…</p>');
   try {
     const html =
       chapter.pluginId && chapter.path
         ? await fetchWithPlugin(chapter.pluginId, chapter.path)
         : (await fetchAndExtract(chapter.url)).content;
-    panel.webview.html = renderShell(chapter.title, html, true);
+    panel.webview.html = renderShell(chapter.title, html);
   } catch (err) {
-    panel.webview.html = renderShell(chapter.title, renderError(err, chapter.url), true);
+    panel.webview.html = renderShell(chapter.title, renderError(err, chapter.url));
   }
 }
 
 async function loadFromUrl(panel: vscode.WebviewPanel, title: string, url: string) {
-  panel.webview.html = renderShell(title, '<p style="opacity:.6">Loading…</p>', false);
+  panel.webview.html = renderShell(title, '<p style="opacity:.6">Loading…</p>', true);
   try {
     const { content, articleTitle } = await fetchAndExtract(url);
     panel.title = articleTitle ?? title;
-    panel.webview.html = renderShell(articleTitle ?? title, content, false);
+    panel.webview.html = renderShell(articleTitle ?? title, content, true);
   } catch (err) {
-    panel.webview.html = renderShell(title, renderError(err, url), false);
+    panel.webview.html = renderShell(title, renderError(err, url), true);
   }
 }
 
@@ -166,7 +194,11 @@ async function fetchAndExtract(url: string): Promise<{ content: string; articleT
   return { content: article.content, articleTitle: article.title ?? undefined };
 }
 
-function renderShell(title: string, body: string, withControls: boolean): string {
+/**
+ * `withHeading` puts the title above the text. Chapter tabs leave it out: the
+ * breadcrumbs already name the chapter, and its actions live on the right-click menu.
+ */
+function renderShell(title: string, body: string, withHeading = false): string {
   const cfg = vscode.workspace.getConfiguration('vscroll');
   // Unset font settings fall back to what the Claude Code chat renders with:
   // its webview sets `font-family: var(--vscode-chat-font-family)` and
@@ -185,14 +217,7 @@ function renderShell(title: string, body: string, withControls: boolean): string
   const maxWidth = cfg.get<number>('maxWidth') ?? 800;
   const scrollSpeed = Math.max(0.05, cfg.get<number>('scrollSpeed') ?? 0.4);
 
-  const controls = withControls
-    ? `<nav class="vscroll-nav">
-         <button data-action="prev">← Prev</button>
-         <button data-action="markRead">Mark read</button>
-         <button data-action="openExternal">Open in browser</button>
-         <button data-action="next">Next →</button>
-       </nav>`
-    : '';
+  const heading = withHeading ? `<h1>${escapeHtml(title)}</h1>` : '';
 
   return `<!DOCTYPE html>
 <html>
@@ -225,51 +250,15 @@ function renderShell(title: string, body: string, withControls: boolean): string
   img { max-width: 100%; height: auto; }
   a { color: var(--vscode-textLink-foreground); }
   blockquote { border-left: 3px solid var(--vscode-textBlockQuote-border); padding-left: 1em; opacity: .85; }
-  .vscroll-nav {
-    position: sticky;
-    top: 0;
-    display: flex;
-    gap: .5rem;
-    padding: .5rem 0 1rem;
-    background: var(--vscode-editor-background);
-    border-bottom: 1px solid var(--vscode-editorWidget-border);
-    margin-bottom: 1.5rem;
-    z-index: 2;
-  }
-  .vscroll-nav button {
-    background: var(--vscode-button-secondaryBackground);
-    color: var(--vscode-button-secondaryForeground);
-    border: 1px solid var(--vscode-button-border, transparent);
-    padding: .35rem .7rem;
-    cursor: pointer;
-    border-radius: 3px;
-    font: inherit;
-  }
-  .vscroll-nav button:hover { background: var(--vscode-button-secondaryHoverBackground); }
-
 </style>
 </head>
 <body>
   <div class="vscroll-page">
-    ${controls}
-    <h1>${escapeHtml(title)}</h1>
+    ${heading}
     <article>${body}</article>
   </div>
   <script>
     const vscode = acquireVsCodeApi();
-    document.querySelectorAll('.vscroll-nav button').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const action = btn.dataset.action;
-        if (action === 'prev' || action === 'next') {
-          vscode.postMessage({ type: 'navigate', direction: action });
-        } else if (action === 'markRead') {
-          vscode.postMessage({ type: 'markRead' });
-          btn.textContent = 'Marked ✓';
-        } else if (action === 'openExternal') {
-          vscode.postMessage({ type: 'openExternal' });
-        }
-      });
-    });
     // Wheel speed is ours, not the OS's: scale each notch by vscroll.scrollSpeed and glide to it.
     const SCROLL_SPEED = ${scrollSpeed};
     let scrollTarget = null;

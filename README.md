@@ -12,7 +12,7 @@ installed into the extension's global storage — no source checkout, no recompi
 
 ## Features
 
-- Reader webview rendered in the editor area, themed to your VS Code colors. Keyboard shortcuts: `J` / `→` next, `K` / `←` prev, `Ctrl+F` find in chapter.
+- Reader webview rendered in the editor area, themed to your VS Code colors. No toolbar: right-click the text for Previous/Next, Mark as Read and Open in Browser. Keyboard shortcuts: `J` / `→` next, `K` / `←` prev, `Ctrl+F` find in chapter.
 - Per-source chapter extraction via plugins (clean HTML, no ads).
 - Fallback to Mozilla Readability for arbitrary URLs (`VScroll: Read URL`).
 - Persistent library across sessions (stored in `globalState`).

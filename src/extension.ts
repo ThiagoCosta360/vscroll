@@ -6,6 +6,7 @@ import {
   ReaderEditorProvider,
   openChapter,
   openUrlReader,
+  runReaderAction,
 } from './reader';
 import {
   isBuiltin,
@@ -66,6 +67,12 @@ export function activate(context: vscode.ExtensionContext) {
     ),
     vscode.commands.registerCommand('vscroll.openChapter', (uri: vscode.Uri) => openChapter(uri)),
     vscode.commands.registerCommand('vscroll.openUrl', () => openUrlReader(context)),
+    vscode.commands.registerCommand('vscroll.reader.prev', () => runReaderAction('prev')),
+    vscode.commands.registerCommand('vscroll.reader.next', () => runReaderAction('next')),
+    vscode.commands.registerCommand('vscroll.reader.markRead', () => runReaderAction('markRead')),
+    vscode.commands.registerCommand('vscroll.reader.openExternal', () =>
+      runReaderAction('openExternal'),
+    ),
 
     vscode.commands.registerCommand('vscroll.refreshPlugins', () =>
       pluginsTree.refreshAvailable(true),

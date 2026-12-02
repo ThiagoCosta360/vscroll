@@ -115,6 +115,30 @@
         "title": "Mark Previous as Read",
         "category": "VScroll",
         "icon": "$(check-all)"
+      },
+      {
+        "command": "vscroll.reader.prev",
+        "title": "Previous Chapter",
+        "category": "VScroll",
+        "icon": "$(arrow-left)"
+      },
+      {
+        "command": "vscroll.reader.next",
+        "title": "Next Chapter",
+        "category": "VScroll",
+        "icon": "$(arrow-right)"
+      },
+      {
+        "command": "vscroll.reader.markRead",
+        "title": "Mark Chapter as Read",
+        "category": "VScroll",
+        "icon": "$(check)"
+      },
+      {
+        "command": "vscroll.reader.openExternal",
+        "title": "Open Chapter in Browser",
+        "category": "VScroll",
+        "icon": "$(link-external)"
       }
     ],
     "menus": {
@@ -208,6 +232,44 @@
         {
           "command": "vscroll.markPreviousRead",
           "when": "false"
+        },
+        {
+          "command": "vscroll.reader.prev",
+          "when": "activeCustomEditorId == 'vscroll.reader'"
+        },
+        {
+          "command": "vscroll.reader.next",
+          "when": "activeCustomEditorId == 'vscroll.reader'"
+        },
+        {
+          "command": "vscroll.reader.markRead",
+          "when": "activeCustomEditorId == 'vscroll.reader'"
+        },
+        {
+          "command": "vscroll.reader.openExternal",
+          "when": "activeCustomEditorId == 'vscroll.reader'"
+        }
+      ],
+      "webview/context": [
+        {
+          "command": "vscroll.reader.prev",
+          "when": "webviewId == 'vscroll.reader'",
+          "group": "1_nav@1"
+        },
+        {
+          "command": "vscroll.reader.next",
+          "when": "webviewId == 'vscroll.reader'",
+          "group": "1_nav@2"
+        },
+        {
+          "command": "vscroll.reader.markRead",
+          "when": "webviewId == 'vscroll.reader'",
+          "group": "2_chapter@1"
+        },
+        {
+          "command": "vscroll.reader.openExternal",
+          "when": "webviewId == 'vscroll.reader'",
+          "group": "2_chapter@2"
         }
       ]
     },

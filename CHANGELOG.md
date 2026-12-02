@@ -12,6 +12,13 @@ All notable changes to VScroll will be documented in this file.
 - **Mark Previous as Read** on a chapter's right-click menu marks every chapter
   before it as read.
 
+### Changed
+- **Reader actions moved to the right-click menu.** The button bar (Prev, Mark
+  read, Open in browser, Next) and the chapter heading are gone: the breadcrumbs
+  already name the chapter. Right-click the text for Previous/Next Chapter, Mark
+  Chapter as Read and Open Chapter in Browser; they are also in the Command
+  Palette while a chapter tab is active. `J`/`K` and the arrows still navigate.
+
 ## [0.1.2] - 2026-11-30
 
 ### Added
